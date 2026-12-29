@@ -1,0 +1,66 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Классифайд | Спрос и сделки</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#173044;font:16px/1.45 'Segoe UI',Arial,sans-serif}header{background:#112f40;color:white}header>div,main{max-width:1180px;margin:auto;padding:20px 30px}header>div,.row,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header b{margin-right:auto;letter-spacing:1px}nav button{background:none;color:#c5d6e0}nav button.active{background:#275465;color:white}button,select,input{font:inherit;border:1px solid #d6e0e5;border-radius:8px;background:white;padding:9px 14px;color:inherit}button{cursor:pointer;font-weight:600;border:0}button:hover{box-shadow:0 0 0 2px #39b69b}button:disabled{opacity:.5;cursor:default}.primary{background:#007567;color:white}h1{font-size:clamp(25px,3vw,34px);line-height:1.16;margin:9px 0 18px;letter-spacing:-.7px}h2{font-size:20px;margin:0 0 14px}small,.muted,label{color:#536b7d;font-size:14px}.tag{color:#007567;font-size:13px;font-weight:bold;letter-spacing:1.6px;text-transform:uppercase}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(194px,1fr));gap:14px;margin:18px 0}article,section{background:white;border-radius:14px;border:1px solid #e1e9ed;padding:18px 21px;overflow:auto}article strong{display:block;font-size:32px;letter-spacing:-.8px;margin:4px 0}section{margin-bottom:16px}table{width:100%;border-collapse:collapse;text-align:right;font-size:15px}th,td{padding:12px 9px;border-bottom:1px solid #eaf0f3;white-space:nowrap}th{font-size:13px;color:#516c7a;background:#f5f8fa}td:first-child,th:first-child{text-align:left}tr:last-child td{border:none}.bar{display:inline-block;width:110px;text-align:left;background:#e4eeef;border-radius:4px;margin-right:12px}i{height:10px;display:block;background:#008876;border-radius:4px}.ok,.error{background:#dcf4ea;padding:12px 16px;color:#09564f;border-radius:8px}.error{background:#ffe5da;color:#802900}a{color:#007567}p{margin:12px 0}.right{margin-left:auto}footer{margin-top:20px;border-top:1px solid #d8e2e8;padding-top:12px;font-size:14px;color:#536b7d}input{width:114px}label select,label input{margin-left:7px} @media(max-width:720px){header>div,main{padding:14px}nav{gap:4px}button{padding:8px}article,section{padding:12px}.bar{display:none}}
+</style>
+<header><div><b>КЛАССИФАЙД &nbsp; / &nbsp; ИАС</b><nav></nav></div></header>
+<main><div class="tag">Демонстрационные данные · 1 июня 2026</div><div id="view"></div><footer>Автономная версия · События за январь – апрель 2026 г. и последующие ответы · Время UTC · Обновление страницы сбрасывает изменения.</footer></main>
+<script>
+const db=RAW_DATA, $=s=>document.querySelector(s),ms=s=>Date.parse(s+'Z'),time=t=>new Date(t).toISOString().slice(0,16).replace('T',' '),cut=ms('2026-06-01T00:00:00'),period=30*86400000
+let fact=[],runs=[],changed=false,tab=0,id=13,filters=['','','']
+const fmt=x=>x.toLocaleString('ru-RU'),pct=(n,d)=>d?(100*n/d).toFixed(1).replace('.',',')+' %':'—'
+function group(list,key){let m=new Map;for(let r of list){if(!m.has(r[key]))m.set(r[key],[]);m.get(r[key]).push(r)}return k=>m.get(k)||[]}
+function calc(fail=false){
+ const t=performance.now(),dialogs=group(db.dialog,'ad_id'),messages=group(db.msg,'dialog_id'),deals=group(db.deal,'ad_id'),acks=group(db.ack,'deal_id'),withdraw=group(db.withdrawal,'ad_id')
+ let output=[],status='Успешно'
+ try{
+ for(const a of db.ad){
+ let p=ms(a.published),end=p+period;if(end>cut)continue
+ let ds=dialogs(a.id),times=ds.flatMap(x=>messages(x.id).map(y=>ms(y.sent)))
+ if(fail&&a.id===1)times.push(p-60000)
+ let first=Math.min(...times),deal=deals(a.id).find(x=>!x.canceled),answers=deal?[...acks(deal.id)]:[]
+ if(changed&&a.id===13)answers.push({party:'B',ts:time(p+28*3600000).replace(' ','T')+':00'})
+ let sold=new Set(answers.map(x=>x.party)).size===2?Math.max(...answers.map(x=>ms(x.ts))):Infinity
+ let contact=+(first<end),sale=+(sold<end)
+ if(first<p)throw Error('№ '+a.id+' · сообщение раньше публикации')
+ if(sold<first||sale>contact)throw Error('Нарушена последовательность сделки')
+ output.push({id:a.id,day:a.published.slice(0,10),cat:db.category[a.cat-1].label,city:db.city[a.loc-1].label,contact,sale,min:contact?(first-p)/60000:null,p,end,ds:ds.length,num:times.length,first,deal,answers,sold,withdraw:withdraw(a.id).length})
+ }
+ if(new Set(output.map(x=>x.id)).size!==output.length)throw Error('Дубликаты')
+ fact=output
+ }catch(e){status='Откат · '+e.message}
+ runs.unshift([runs.length+1,new Date().toLocaleTimeString('ru-RU'),fact.length,total(fact,'sale'),(performance.now()-t).toFixed(1),status])
+}
+const total=(a,k)=>a.reduce((s,x)=>s+x[k],0),card=(n,v,d)=>'<article><small>'+n+'</small><strong>'+v+'</strong><small>'+d+'</small></article>',grid=(...s)=>'<div class="grid">'+s.join('')+'</div>'
+function table(h,r){let line=(a,t)=>'<tr>'+a.map(x=>'<'+t+'>'+x+'</'+t+'>').join('')+'</tr>';return '<table>'+line(h,'th')+r.map(x=>line(x,'td')).join('')+'</table>'}
+function go(n){tab=n;draw()}
+function draw(){
+ $('nav').innerHTML=['Спрос','Сделка','Контроль ETL','Схемы'].map((x,i)=>'<button class="'+(tab===i?'active':'')+'" onclick="go('+i+')">'+x+'</button>').join('')
+ $('#view').innerHTML=[demand,caseView,quality,models][tab]()
+}
+function demand(){
+ let vals=x=>[x.day.slice(0,7),x.cat,x.city],a=fact.filter(x=>filters.every((v,i)=>!v||vals(x)[i]===v)),n=a.length,c=total(a,'contact'),s=total(a,'sale')
+ let m=a.filter(x=>x.contact).map(x=>x.min).sort((a,b)=>a-b),med=c?(m[Math.floor(c/2)]+m[Math.floor((c-1)/2)])/2:null
+ let selects=['Все месяцы','Все категории','Все города'].map((v,i)=>'<select aria-label="'+v+'" onchange="filters['+i+']=this.value;draw()"><option value="">'+v+'</option>'+[...new Set(fact.map(x=>vals(x)[i]))].sort().map(z=>'<option '+(filters[i]===z?'selected':'')+'>'+z+'</option>').join('')+'</select>').join('')
+ let rows=db.category.map(y=>{let b=a.filter(x=>x.cat===y.label),k=total(b,'sale');if(!b.length)return null;return [y.label,b.length,total(b,'contact'),k,'<span class="bar"><i style="width:'+100*k/b.length+'%"></i></span>'+pct(k,b.length)]}).filter(Boolean)
+ return '<h1>Спрос за первые 30 суток</h1><div class="row">'+selects+'<button onclick="filters.fill(\'\');draw()">Сбросить фильтры</button><button class="primary right" onclick="go(1)">Разобрать сделку →</button></div>'+
+ grid(card('Объявления',n,'Полные 30 суток'),card('Есть обращение',pct(c,n),c+' из '+n+' объявлений'),card('Подтверждена продажа',pct(s,n),s+' из '+n+' объявлений'),card('Медиана отклика',c?fmt(med)+' мин':'—','До первого сообщения'))+
+ '<section><h2>Результаты по категориям</h2>'+table(['Категория','Публикации','С обращением','Продано','Конверсия'],rows)+'<p class="muted">Обращение учитывается один раз на объявление. Для продажи нужны оба подтверждения в пределах окна.</p></section>'+
+ '<div class="ok">Продажи среди объявлений с обращением &nbsp; <b>'+pct(s,c)+'</b> &nbsp; · &nbsp; '+s+' из '+c+'</div>'}
+function pick(n){id=Math.min(960,Math.max(1,Math.trunc(+n||6)));draw()}
+function toggle(){changed=!changed;calc();filters.fill('');draw()}
+function caseView(){
+ let x=fact[id-1],s=total(fact,'sale'),state=x.sale?'Продано':x.withdraw?'Снято':x.sold<Infinity?'Поздний ответ':x.deal?.canceled?'Отмена':x.deal?'Один ответ':'Нет резерва'
+ let rows=[['Публикация',time(x.p),x.cat+' · '+x.city],['Первое сообщение',isFinite(x.first)?time(x.first):'—',x.ds+' чатов · '+x.num+' сообщений'],['Резерв',x.deal?time(ms(x.deal.reserved)):'—',x.deal?.canceled?'Отменён':''],...x.answers.map(y=>[y.party==='S'?'Ответ продавца':'Ответ покупателя',time(ms(y.ts)),'Подтверждение']),['Граница окна',time(x.end),'События с этого момента исключаются']]
+ return '<h1>История объявления № '+id+'</h1><div class="row"><label>Номер<input type=number min=1 max=960 value="'+id+'" onchange="pick(this.value)"></label>'+[[13,'Один ответ'],[1,'Два чата'],[4,'Поздняя продажа'],[5,'Отмена'],[8,'Ровно 30 суток'],[9,'Снятие']].map(([n,l])=>'<button onclick="pick('+n+')">'+l+'</button>').join('')+'</div>'+
+ grid(card('Исход',state,'Объявление № '+id),card('Признаки факта',x.contact+' / '+x.sale,'Обращение / продажа'),card('Продажи по площадке',s+' из 960',pct(s,960)))+
+ '<section>'+table(['Событие','Дата и время','Пояснение'],rows)+'</section><div class="row">'+(id===13?'<button class="primary" onclick="toggle()">'+(changed?'Вернуть исходные данные':'Добавить ответ покупателя')+'</button>':'<button class="primary" onclick="pick(13)">Показать сделку № 13</button>')+'<button onclick="go(0)">К показателям</button></div><p>'+(id===13?(changed?'Оба участника подтвердили передачу. Число продаж выросло с 240 до 241.':'Продавец уже подтвердил передачу. Добавьте второй ответ внутри 30 суток для пересчёта витрины.'):'Один товар даёт одну строку витрины независимо от числа сообщений.')+'</p>'}
+
+function quality(){
+ let last=runs[0],ok=last[5]==='Успешно'
+ return '<h1>Контроль загрузки</h1><div class="row"><button class="primary" onclick="calc();draw()">Пересчитать витрину</button><button onclick="calc(true);draw()">Проверить ошибку даты</button><button onclick="changed=false;filters.fill(\'\');calc();draw()">Вернуть исходные данные</button></div>'+
+ grid(card('Источник',db.ad.length,'Объявлений'),card('Сообщения',fmt(db.msg.length),'Включая повторы'),card('Витрина',fact.length,'Уникальных объявлений'),card('Суммы признаков',total(fact,'contact')+' / '+total(fact,'sale'),'Контакты / продажи'))+
+ '<p class="'+(ok?'ok':'error')+'">'+(ok?'Проверены хронология, уникальность и связь продажи с обращением.':last[5]+'. Новый пакет отклонён. Предыдущие данные сохранены.')+'</p><section><h2>Последние запуски в браузере</h2>'+table(['№','Время','Строк','Продажи','мс','Результат'],runs.slice(0,10))+'</section><p>ETL объединяет публикации, диалоги и ответы, проверяет даты и пересчитывает факты. Тест ошибки временно добавляет сообщение за минуту до публикации.</p>'}
+function models(){return '<h1>Модели площадки</h1><section>'+['Контекст IDEF0','Декомпозиция IDEF0','Сценарий IDEF3','Карта возможностей','Мотивация ArchiMate','Бизнес-представление TOGAF','Технологический слой','Процесс BPMN','Последовательность UML','ER-модель','Схема «звезда»','DFD операций','DFD аналитики','Классы UML'].map((t,i)=>'<details><summary style="cursor:pointer;padding:7px">'+t+'</summary><img loading="lazy" src="models/z'+(i+1)+'.png" style="width:100%;max-height:68vh;object-fit:contain" alt="'+t+'"></details>').join('')+'</section>'}
+calc();draw()
+</script></html>
+

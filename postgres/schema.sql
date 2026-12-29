@@ -1,0 +1,20 @@
+CREATE SCHEMA IF NOT EXISTS c2c_show;
+SET search_path=c2c_show;
+CREATE TABLE IF NOT EXISTS account(id int primary key);
+CREATE TABLE IF NOT EXISTS city(id int primary key,label text unique not null);
+CREATE TABLE IF NOT EXISTS category(id int primary key,label text unique not null);
+CREATE TABLE IF NOT EXISTS ad(id int primary key,seller int references account,cat int references category,loc int references city,price int check(price>0),published timestamp not null);
+CREATE TABLE IF NOT EXISTS withdrawal(ad_id int primary key references ad,withdrawn timestamp not null);
+CREATE TABLE IF NOT EXISTS dialog(id int primary key,ad_id int references ad,buyer int references account,unique(ad_id,buyer));
+CREATE TABLE IF NOT EXISTS msg(id int primary key,dialog_id int references dialog,sent timestamp not null);
+CREATE TABLE IF NOT EXISTS deal(id int primary key,ad_id int not null references ad,buyer int not null,reserved timestamp not null,canceled timestamp,foreign key(ad_id,buyer) references dialog(ad_id,buyer),check(canceled>=reserved));
+CREATE UNIQUE INDEX IF NOT EXISTS one_live ON deal(ad_id) WHERE canceled IS NULL;
+CREATE TABLE IF NOT EXISTS ack(deal_id int references deal,party char(1) check(party in ('S','B')),ts timestamp not null,primary key(deal_id,party));
+CREATE TABLE IF NOT EXISTS dim_day(day date primary key,mon date not null);
+CREATE TABLE IF NOT EXISTS dim_cat(id int primary key,label text not null);
+CREATE TABLE IF NOT EXISTS dim_city(id int primary key,label text not null);
+CREATE TABLE IF NOT EXISTS fact(ad_id int primary key,day date not null references dim_day,cat int not null references dim_cat,loc int not null references dim_city,contact int check(contact in (0,1)) not null,sale int not null check(sale between 0 and contact),first_min numeric);
+CREATE TABLE IF NOT EXISTS runs(id int generated always as identity primary key,finished timestamptz default clock_timestamp(),n int,ms int,cutoff timestamp);
+ALTER TABLE fact ENABLE ROW LEVEL SECURITY;
+DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_policies WHERE schemaname='c2c_show' AND policyname='regional') THEN
+CREATE POLICY regional ON fact FOR SELECT USING (loc=1 AND current_user='c2c_ural'); END IF; END $$;
